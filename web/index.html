@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HashPay — Web Pay Button Demo</title>
+  <style>
+    :root { --green:#41aa28; --ink:#0f3249; }
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+      background:#f4f6f8;margin:0;color:var(--ink)}
+    .wrap{max-width:460px;margin:0 auto;padding:40px 18px}
+    .card{background:#fff;border-radius:18px;padding:26px;box-shadow:0 6px 30px rgba(15,50,73,.08)}
+    .plan{border:2px solid var(--green);border-radius:14px;padding:18px;margin:18px 0}
+    .plan h2{margin:0;font-size:20px}
+    .price{font-size:30px;font-weight:800;margin:6px 0}
+    .price small{font-size:14px;font-weight:600;color:#667}
+    ul{padding-left:18px;color:#425466;font-size:14px;line-height:1.7;margin:10px 0 0}
+    .paybtn{width:100%;padding:15px;border:0;border-radius:12px;background:var(--green);
+      color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+    .paybtn:hover{background:#379022}
+    .out{margin-top:16px;font-size:14px;font-weight:600;min-height:20px}
+    .out.ok{color:var(--green)} .out.bad{color:#c0392b}
+    .note{font-size:12px;color:#8a94a6;margin-top:18px;line-height:1.6}
+    code{background:#eef1f4;padding:1px 5px;border-radius:5px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1 style="margin:0;font-size:22px">Acme Cloud</h1>
+      <p style="color:#667;margin:4px 0 0">Choose your plan</p>
+
+      <div class="plan">
+        <h2>Pro</h2>
+        <div class="price">KES 499 <small>/ month</small></div>
+        <ul>
+          <li>Unlimited projects</li>
+          <li>Priority support</li>
+          <li>Advanced analytics</li>
+        </ul>
+      </div>
+
+      <button class="paybtn" id="pay">Pay KES 499 with M-PESA</button>
+      <div class="out" id="out"></div>
+
+      <p class="note">
+        This page loads <code>hashpay.js</code> and opens an M-PESA popup. Notice
+        the <b>amount check</b> in <code>onSuccess</code> below — the browser can
+        be tampered with, so we re-check the paid amount before treating the
+        payment as done. Real fulfilment still happens on your
+        <b>server via the webhook</b>.
+      </p>
+    </div>
+  </div>
+
+  <!-- 1) Load the HashPay button library -->
+  <script src="https://pay.hashback.co.ke/hashpay.js"></script>
+  <script>
+    // ── Your data (comes from YOUR system, never from the page) ──────────────
+    var ACCOUNT_ID = 'HP945692';        // your PUBLIC account id
+    var PLAN = { id: 'pro', price: 499 }; // the real price of the plan chosen
+
+    var out = document.getElementById('out');
+
+    document.getElementById('pay').addEventListener('click', function () {
+      out.textContent = '';
+      out.className = 'out';
+
+      // The amount we EXPECT to be paid — taken from our own plan data.
+      var expectedAmount = PLAN.price;
+
+      HashPay.setup({
+        account:   ACCOUNT_ID,
+        amount:    expectedAmount,
+        reference: PLAN.id + '_web_' + Date.now(), // your order/subscription id
+        source:    'web',                           // channel tag
+        merchantName: 'Acme Cloud',
+
+        onSuccess: function (txn) {
+          // ── CLIENT-SIDE AMOUNT CHECK ─────────────────────────────────────
+          // Guard: confirm the amount actually paid matches the plan price
+          // BEFORE showing success / unlocking anything in the UI.
+          if (Number(txn.amount) !== Number(expectedAmount)) {
+            out.className = 'out bad';
+            out.textContent = 'Amount mismatch — expected KES ' + expectedAmount +
+                              ' but got KES ' + txn.amount + '. Not activating.';
+            console.error('Amount tamper detected', txn);
+            return; // do NOT unlock the plan
+          }
+
+          // Amounts match. Show a provisional success in the UI...
+          out.className = 'out ok';
+          out.textContent = '✅ Payment received (Receipt ' + txn.receipt +
+                            '). Activating your Pro plan…';
+
+          // ...but the REAL activation must be done server-side from the
+          // webhook (payment.success). See ../webhook/. Never grant access on
+          // the browser result alone.
+        },
+
+        onCancel: function () {
+          out.className = 'out';
+          out.textContent = 'Payment cancelled.';
+        },
+        onError: function (err) {
+          out.className = 'out bad';
+          out.textContent = (err && err.message) || 'Something went wrong.';
+        }
+      }).openIframe();
+    });
+  </script>
+</body>
+</html>
